@@ -3,44 +3,51 @@ package edu.redhawk;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.SecureRandom;
-import javax.crypto.spec.PBEKeySpec;
-import java.sql.*;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.SecretKeySpec;
-import javax.crypto.SecretKey;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 public class AdminService {
-
-    private static final SecureRandom RANDOM = new SecureRandom();
-
-    private static final int ITERATIONS = 120000;
-    private static final int KEY_LENGTH = 256;
 
     private static final Path BACKUP_DIRECTORY =
             Path.of("data", "backups");
 
-    // --------------------------------------------------
-    // PERMISSION CHECK
-    // --------------------------------------------------
-
+    // Check administrator permissions.
     private static void requireAdmin(String username)
             throws SQLException {
 
+        if (username == null || username.isBlank()) {
+            throw new SecurityException(
+                    "Administrator permission required."
+            );
+        }
+
+        String sql = """
+                SELECT role, active
+                FROM users
+                WHERE username = ?
+                """;
+
         try (Connection c = Database.getConnection();
-             PreparedStatement p = c.prepareStatement(
-                     "SELECT role, active FROM users WHERE username = ?")) {
+             PreparedStatement p = c.prepareStatement(sql)) {
 
             p.setString(1, username);
 
             try (ResultSet rs = p.executeQuery()) {
 
                 if (!rs.next()
-                        || !rs.getString("role").equals("ADMIN")
+                        || !"ADMIN".equals(rs.getString("role"))
                         || rs.getInt("active") != 1) {
 
                     throw new SecurityException(
@@ -51,10 +58,7 @@ public class AdminService {
         }
     }
 
-    // --------------------------------------------------
-    // AUDIT LOG
-    // --------------------------------------------------
-
+    // Write an audit log entry.
     private static void audit(
             Connection c,
             String actor,
@@ -62,11 +66,13 @@ public class AdminService {
             String target,
             String details) throws SQLException {
 
-        try (PreparedStatement p = c.prepareStatement("""
+        String sql = """
                 INSERT INTO audit_log
                 (actor, action, target, details)
                 VALUES (?, ?, ?, ?)
-                """)) {
+                """;
+
+        try (PreparedStatement p = c.prepareStatement(sql)) {
 
             p.setString(1, actor);
             p.setString(2, action);
@@ -74,40 +80,6 @@ public class AdminService {
             p.setString(4, details);
 
             p.executeUpdate();
-        }
-    }
-
-    // --------------------------------------------------
-    // PASSWORD HASHING
-    // Compatible with the original RedhawkScheduler
-    // PBKDF2WithHmacSHA256 password format.
-    // --------------------------------------------------
-
-    private static String hashPassword(String password)
-            throws Exception {
-
-        byte[] salt = new byte[16];
-        RANDOM.nextBytes(salt);
-
-        PBEKeySpec spec = new PBEKeySpec(
-                password.toCharArray(),
-                salt,
-                ITERATIONS,
-                KEY_LENGTH
-        );
-
-        try {
-            byte[] hash = SecretKeyFactory
-                    .getInstance("PBKDF2WithHmacSHA256")
-                    .generateSecret(spec)
-                    .getEncoded();
-
-            return Base64.getEncoder().encodeToString(salt)
-                    + ":"
-                    + Base64.getEncoder().encodeToString(hash);
-
-        } finally {
-            spec.clearPassword();
         }
     }
 
@@ -122,13 +94,15 @@ public class AdminService {
 
         List<Map<String, Object>> users = new ArrayList<>();
 
+        String sql = """
+                SELECT username, role, customer, active,
+                       tz, remind, created_at
+                FROM users
+                ORDER BY username
+                """;
+
         try (Connection c = Database.getConnection();
-             PreparedStatement p = c.prepareStatement("""
-                    SELECT username, role, customer, active,
-                           tz, remind, created_at
-                    FROM users
-                    ORDER BY username
-                    """);
+             PreparedStatement p = c.prepareStatement(sql);
              ResultSet rs = p.executeQuery()) {
 
             while (rs.next()) {
@@ -152,8 +126,6 @@ public class AdminService {
 
     // --------------------------------------------------
     // CREATE STUDENT ACCOUNT
-    // Administrators can create student accounts.
-    // Maintainers handle elevated roles.
     // --------------------------------------------------
 
     public static void createStudent(
@@ -164,7 +136,9 @@ public class AdminService {
 
         requireAdmin(administrator);
 
-        if (username == null || !username.matches("[A-Za-z0-9_-]{3,30}")) {
+        if (username == null
+                || !username.matches("[A-Za-z0-9_-]{3,30}")) {
+
             throw new IllegalArgumentException(
                     "Username must contain 3-30 letters, numbers, underscores or hyphens."
             );
@@ -182,7 +156,8 @@ public class AdminService {
             );
         }
 
-        String passwordHash = hashPassword(password);
+        // Use the same password utility as the login system.
+        String passwordHash = PasswordUtil.hash(password);
 
         try (Connection c = Database.getConnection()) {
 
@@ -190,9 +165,11 @@ public class AdminService {
 
             try {
 
-                // Verify customer exists and is active.
+                // Check that the customer exists and is active.
                 try (PreparedStatement p = c.prepareStatement("""
-                        SELECT active FROM customers WHERE name = ?
+                        SELECT active
+                        FROM customers
+                        WHERE name = ?
                         """)) {
 
                     p.setString(1, customer);
@@ -207,6 +184,7 @@ public class AdminService {
                     }
                 }
 
+                // Create the student.
                 try (PreparedStatement p = c.prepareStatement("""
                         INSERT INTO users
                         (username, password_hash, role, customer)
@@ -220,16 +198,21 @@ public class AdminService {
                     p.executeUpdate();
                 }
 
-                audit(c, administrator,
+                audit(
+                        c,
+                        administrator,
                         "CREATE_STUDENT",
                         username,
-                        "Created student account for " + customer);
+                        "Created student account for " + customer
+                );
 
                 c.commit();
 
             } catch (Exception e) {
+
                 c.rollback();
                 throw e;
+
             } finally {
                 c.setAutoCommit(true);
             }
@@ -253,40 +236,64 @@ public class AdminService {
 
         String filename = "redhawk-backup-" + timestamp + ".db";
 
-        Path backupPath = BACKUP_DIRECTORY.resolve(filename)
+        Path backupPath = BACKUP_DIRECTORY
+                .resolve(filename)
                 .toAbsolutePath()
                 .normalize();
 
-        String escapedPath = backupPath.toString().replace("'", "''");
+        String escapedPath =
+                backupPath.toString().replace("'", "''");
 
+        // Create a consistent standalone SQLite backup.
         try (Connection c = Database.getConnection();
              Statement s = c.createStatement()) {
 
-            // Produce a consistent standalone SQLite backup.
             s.execute("VACUUM INTO '" + escapedPath + "'");
         }
 
-        if (!Files.exists(backupPath) || Files.size(backupPath) == 0) {
-            throw new SQLException("Backup file could not be created.");
+        if (!Files.isRegularFile(backupPath)
+                || Files.size(backupPath) == 0) {
+
+            throw new SQLException(
+                    "Backup file could not be created."
+            );
         }
 
+        // Record the backup and audit entry.
         try (Connection c = Database.getConnection()) {
 
-            audit(c, administrator,
-                    "CREATE_BACKUP",
-                    filename,
-                    "Full database backup created.");
+            c.setAutoCommit(false);
 
-            try (PreparedStatement p = c.prepareStatement("""
-                    INSERT INTO backups
-                    (filename, backup_type, created_by, status)
-                    VALUES (?, 'FULL', ?, 'SUCCESS')
-                    """)) {
+            try {
 
-                p.setString(1, backupPath.toString());
-                p.setString(2, administrator);
+                audit(
+                        c,
+                        administrator,
+                        "CREATE_BACKUP",
+                        filename,
+                        "Full database backup created."
+                );
 
-                p.executeUpdate();
+                try (PreparedStatement p = c.prepareStatement("""
+                        INSERT INTO backups
+                        (filename, backup_type, created_by, status)
+                        VALUES (?, 'FULL', ?, 'SUCCESS')
+                        """)) {
+
+                    p.setString(1, backupPath.toString());
+                    p.setString(2, administrator);
+
+                    p.executeUpdate();
+                }
+
+                c.commit();
+
+            } catch (Exception e) {
+                c.rollback();
+                throw e;
+
+            } finally {
+                c.setAutoCommit(true);
             }
         }
 
@@ -295,7 +302,6 @@ public class AdminService {
 
     // --------------------------------------------------
     // RESTORE STUDENT PERSONAL EVENTS
-    // Uses the latest successful full backup.
     // --------------------------------------------------
 
     public static int restoreStudentEvents(
@@ -304,7 +310,9 @@ public class AdminService {
 
         requireAdmin(administrator);
 
-        if (studentUsername == null || studentUsername.isBlank()) {
+        if (studentUsername == null
+                || studentUsername.isBlank()) {
+
             throw new IllegalArgumentException(
                     "Student username is required."
             );
@@ -312,6 +320,7 @@ public class AdminService {
 
         String backupFilename;
 
+        // Find the latest successful full backup.
         try (Connection c = Database.getConnection();
              PreparedStatement p = c.prepareStatement("""
                     SELECT filename
@@ -350,13 +359,25 @@ public class AdminService {
 
         try (Connection c = Database.getConnection()) {
 
-            c.setAutoCommit(false);
+            // Attach the backup before beginning the transaction.
+            try (PreparedStatement p = c.prepareStatement(
+                    "ATTACH DATABASE ? AS backup_db")) {
+
+                p.setString(1, backupPath.toString());
+                p.execute();
+            }
+
+            int restored;
 
             try {
 
-                // Confirm the account exists and is a student.
+                c.setAutoCommit(false);
+
+                // Verify the student account.
                 try (PreparedStatement p = c.prepareStatement("""
-                        SELECT role FROM users WHERE username = ?
+                        SELECT role
+                        FROM users
+                        WHERE username = ?
                         """)) {
 
                     p.setString(1, studentUsername);
@@ -373,66 +394,60 @@ public class AdminService {
                     }
                 }
 
-                // Attach the selected backup database.
-                try (PreparedStatement p = c.prepareStatement(
-                        "ATTACH DATABASE ? AS backup_db")) {
+                // Remove the current personal events.
+                try (PreparedStatement p = c.prepareStatement("""
+                        DELETE FROM events
+                        WHERE owner = ?
+                          AND kind = 'PERSONAL'
+                        """)) {
 
-                    p.setString(1, backupPath.toString());
-                    p.execute();
+                    p.setString(1, studentUsername);
+                    p.executeUpdate();
                 }
 
-                int restored;
+                // Restore personal events from the backup.
+                try (PreparedStatement p = c.prepareStatement("""
+                        INSERT INTO events
+                        (owner, title, kind, date, time, minutes,
+                         repeat, until, priority, attendees)
+                        SELECT owner, title, kind, date, time, minutes,
+                               repeat, until, priority, attendees
+                        FROM backup_db.events
+                        WHERE owner = ?
+                          AND kind = 'PERSONAL'
+                        """)) {
 
-                try {
-
-                    // Remove current personal events.
-                    try (PreparedStatement p = c.prepareStatement("""
-                            DELETE FROM events
-                            WHERE owner = ? AND kind = 'PERSONAL'
-                            """)) {
-
-                        p.setString(1, studentUsername);
-                        p.executeUpdate();
-                    }
-
-                    // Restore personal events from backup.
-                    try (PreparedStatement p = c.prepareStatement("""
-                            INSERT INTO events
-                            (owner, title, kind, date, time, minutes,
-                             repeat, until, priority, attendees)
-                            SELECT owner, title, kind, date, time, minutes,
-                                   repeat, until, priority, attendees
-                            FROM backup_db.events
-                            WHERE owner = ? AND kind = 'PERSONAL'
-                            """)) {
-
-                        p.setString(1, studentUsername);
-                        restored = p.executeUpdate();
-                    }
-
-                } finally {
-                    try (Statement s = c.createStatement()) {
-                        s.execute("DETACH DATABASE backup_db");
-                    }
+                    p.setString(1, studentUsername);
+                    restored = p.executeUpdate();
                 }
 
-                audit(c, administrator,
+                audit(
+                        c,
+                        administrator,
                         "RESTORE_STUDENT_EVENTS",
                         studentUsername,
                         "Restored " + restored
-                                + " personal events from " + backupPath.getFileName());
+                                + " personal events from "
+                                + backupPath.getFileName()
+                );
 
                 c.commit();
 
-                return restored;
-
             } catch (Exception e) {
+
                 c.rollback();
                 throw e;
 
             } finally {
                 c.setAutoCommit(true);
             }
+
+            // Detach after the transaction has finished.
+            try (Statement s = c.createStatement()) {
+                s.execute("DETACH DATABASE backup_db");
+            }
+
+            return restored;
         }
     }
 }
