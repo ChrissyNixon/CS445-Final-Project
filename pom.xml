@@ -1,3 +1,4 @@
+
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -9,6 +10,7 @@
     <groupId>edu.redhawk</groupId>
     <artifactId>cs445-final-project</artifactId>
     <version>2.0.0</version>
+
     <name>Redhawk Student Scheduler</name>
     <description>
         A university calendar and scheduling application
@@ -79,7 +81,7 @@
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.5.0</version>
                 <configuration>
-                    <mainClass>RedhawkScheduler</mainClass>
+                    <mainClass>edu.redhawk.RedhawkScheduler</mainClass>
                 </configuration>
             </plugin>
 
@@ -95,6 +97,7 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>${jacoco.version}</version>
+
                 <executions>
 
                     <execution>
@@ -118,4 +121,3 @@
     </build>
 
 </project>
-
