@@ -7,9 +7,11 @@
 
     <modelVersion>4.0.0</modelVersion>
 
+    <!-- Project Information -->
     <groupId>edu.redhawk</groupId>
     <artifactId>cs445-final-project</artifactId>
     <version>2.0.0</version>
+    <packaging>jar</packaging>
 
     <name>Redhawk Student Scheduler</name>
     <description>
@@ -17,17 +19,23 @@
         for students, professors, and administrators.
     </description>
 
+    <!-- Project Properties -->
     <properties>
-        <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <maven.compiler.release>21</maven.compiler.release>
 
         <junit.version>5.12.2</junit.version>
         <mockito.version>5.18.0</mockito.version>
         <jackson.version>2.19.2</jackson.version>
         <sqlite.version>3.50.3.0</sqlite.version>
         <jacoco.version>0.8.13</jacoco.version>
+
+        <maven.compiler.plugin.version>3.14.0</maven.compiler.plugin.version>
+        <maven.surefire.plugin.version>3.5.3</maven.surefire.plugin.version>
+        <maven.exec.plugin.version>3.5.0</maven.exec.plugin.version>
     </properties>
 
+    <!-- Dependencies -->
     <dependencies>
 
         <!-- SQLite Database -->
@@ -37,7 +45,7 @@
             <version>${sqlite.version}</version>
         </dependency>
 
-        <!-- JSON Processing -->
+        <!-- Jackson JSON Processing -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
@@ -52,7 +60,7 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Mockito -->
+        <!-- Mockito Testing -->
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-core</artifactId>
@@ -62,37 +70,42 @@
 
     </dependencies>
 
+    <!-- Build Configuration -->
     <build>
         <plugins>
 
-            <!-- Java Compiler -->
+            <!-- Java 21 Compiler -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.14.0</version>
+                <version>${maven.compiler.plugin.version}</version>
                 <configuration>
-                    <release>21</release>
+                    <release>${maven.compiler.release}</release>
+                    <encoding>${project.build.sourceEncoding}</encoding>
                 </configuration>
             </plugin>
 
-            <!-- Run Application -->
+            <!-- Application Runner -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
-                <version>3.5.0</version>
+                <version>${maven.exec.plugin.version}</version>
                 <configuration>
                     <mainClass>edu.redhawk.RedhawkScheduler</mainClass>
                 </configuration>
             </plugin>
 
-            <!-- Run JUnit Tests -->
+            <!-- JUnit Test Runner -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.5.3</version>
+                <version>${maven.surefire.plugin.version}</version>
+                <configuration>
+                    <useModulePath>false</useModulePath>
+                </configuration>
             </plugin>
 
-            <!-- Code Coverage -->
+            <!-- JaCoCo Code Coverage -->
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
@@ -100,12 +113,15 @@
 
                 <executions>
 
+                    <!-- Prepare Coverage Agent -->
                     <execution>
+                        <id>prepare-agent</id>
                         <goals>
                             <goal>prepare-agent</goal>
                         </goals>
                     </execution>
 
+                    <!-- Generate Coverage Report -->
                     <execution>
                         <id>report</id>
                         <phase>verify</phase>
