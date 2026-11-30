@@ -1,10 +1,25 @@
-CS445-Final-Project/
-├── README.md
-├── .gitignore
-├── index.html
-├── src/
-│   └── RedhawkScheduler.java
-├── data/
-├── backups/
-└── docs/
-    └── PROJECT-OVERVIEW.md
+
+# Java compiled files
+*.class
+out/
+build/
+
+# Application data
+data/*.dat
+data/*.ser
+backups/*
+
+# Logs
+*.log
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+.project
+.classpath
+.settings/
+
+# Operating system files
+.DS_Store
+Thumbs.db
