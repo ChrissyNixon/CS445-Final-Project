@@ -1,31 +1,46 @@
 
 package edu.redhawk;
 
-import java.sql.*;
-import java.util.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 public class MaintainerService {
 
-    private final Database database;
-
-    public MaintainerService(Database database) {
-        this.database = database;
+    public MaintainerService() {
+        // Uses the shared Database utility class.
     }
 
-    // List all customers
-    public List<Map<String, Object>> getCustomers() throws SQLException {
+    // Get all customers.
+    public List<Map<String, Object>> getCustomers()
+            throws SQLException {
+
         List<Map<String, Object>> customers = new ArrayList<>();
 
-        try (Connection conn = database.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(
-                 "SELECT name, active, version FROM customers ORDER BY name");
+        String sql = """
+                SELECT name, active, version
+                FROM customers
+                ORDER BY name
+                """;
+
+        try (Connection conn = Database.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql);
              ResultSet rs = stmt.executeQuery()) {
 
             while (rs.next()) {
+
                 Map<String, Object> customer = new LinkedHashMap<>();
+
                 customer.put("name", rs.getString("name"));
                 customer.put("active", rs.getInt("active") == 1);
                 customer.put("version", rs.getString("version"));
+
                 customers.add(customer);
             }
         }
@@ -33,41 +48,54 @@ public class MaintainerService {
         return customers;
     }
 
-    // Create a customer
-    public boolean createCustomer(String name) throws SQLException {
+    // Create a customer.
+    public boolean createCustomer(String name)
+            throws SQLException {
+
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Customer name is required.");
+            throw new IllegalArgumentException(
+                    "Customer name is required."
+            );
         }
 
         String sql = """
-            INSERT INTO customers (name, active, version)
-            VALUES (?, 1, '')
-        """;
+                INSERT INTO customers (name, active, version)
+                VALUES (?, 1, '')
+                """;
 
-        try (Connection conn = database.getConnection();
+        try (Connection conn = Database.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
 
             stmt.setString(1, name.trim());
+
             return stmt.executeUpdate() == 1;
         }
     }
 
-    // Revoke or restore customer access
+    // Revoke or restore customer access.
     public boolean setCustomerAccess(
-            String customerName, boolean active) throws SQLException {
+            String customerName,
+            boolean active) throws SQLException {
 
         if (customerName == null || customerName.isBlank()) {
-            throw new IllegalArgumentException("Customer name is required.");
-        }
-
-        if ("SYSTEM".equalsIgnoreCase(customerName)) {
             throw new IllegalArgumentException(
-                "SYSTEM customer access cannot be changed.");
+                    "Customer name is required."
+            );
         }
 
-        String sql = "UPDATE customers SET active = ? WHERE name = ?";
+        if ("SYSTEM".equalsIgnoreCase(customerName.trim())) {
+            throw new IllegalArgumentException(
+                    "SYSTEM customer access cannot be changed."
+            );
+        }
 
-        try (Connection conn = database.getConnection();
+        String sql = """
+                UPDATE customers
+                SET active = ?
+                WHERE name = ?
+                """;
+
+        try (Connection conn = Database.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
 
             stmt.setInt(1, active ? 1 : 0);
@@ -77,19 +105,26 @@ public class MaintainerService {
         }
     }
 
-    // Update customer release version
+    // Update a customer's application version.
     public boolean updateCustomerVersion(
-            String customerName, String version) throws SQLException {
+            String customerName,
+            String version) throws SQLException {
 
         if (customerName == null || customerName.isBlank()
                 || version == null || version.isBlank()) {
+
             throw new IllegalArgumentException(
-                "Customer and version are required.");
+                    "Customer and version are required."
+            );
         }
 
-        String sql = "UPDATE customers SET version = ? WHERE name = ?";
+        String sql = """
+                UPDATE customers
+                SET version = ?
+                WHERE name = ?
+                """;
 
-        try (Connection conn = database.getConnection();
+        try (Connection conn = Database.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
 
             stmt.setString(1, version.trim());
@@ -99,11 +134,12 @@ public class MaintainerService {
         }
     }
 
-    // Get total number of customers
+    // Get the total number of customers.
     public int getCustomerCount() throws SQLException {
+
         String sql = "SELECT COUNT(*) FROM customers";
 
-        try (Connection conn = database.getConnection();
+        try (Connection conn = Database.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql);
              ResultSet rs = stmt.executeQuery()) {
 
@@ -111,13 +147,16 @@ public class MaintainerService {
         }
     }
 
-    // Get number of active customers
+    // Get the number of active customers.
     public int getActiveCustomerCount() throws SQLException {
-        String sql = """
-            SELECT COUNT(*) FROM customers WHERE active = 1
-        """;
 
-        try (Connection conn = database.getConnection();
+        String sql = """
+                SELECT COUNT(*)
+                FROM customers
+                WHERE active = 1
+                """;
+
+        try (Connection conn = Database.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql);
              ResultSet rs = stmt.executeQuery()) {
 
@@ -125,4 +164,3 @@ public class MaintainerService {
         }
     }
 }
-
