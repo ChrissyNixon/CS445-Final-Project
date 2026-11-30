@@ -17,13 +17,10 @@ public final class Database {
             "jdbc:sqlite:" + DATABASE_FILE;
 
     private Database() {
-        // Utility class
+        // Prevent object creation.
     }
 
-    // --------------------------------------------------
-    // DATABASE CONNECTION
-    // --------------------------------------------------
-
+    // Get a database connection.
     public static Connection getConnection() throws SQLException {
 
         Connection connection =
@@ -37,20 +34,28 @@ public final class Database {
         return connection;
     }
 
-    // --------------------------------------------------
-    // DATABASE INITIALIZATION
-    // --------------------------------------------------
-
+    // Create all required folders and database tables.
     public static void initialize() throws Exception {
 
         Files.createDirectories(Path.of(DATABASE_DIRECTORY));
         Files.createDirectories(Path.of(DATABASE_DIRECTORY, "backups"));
         Files.createDirectories(Path.of("distributions"));
 
+        // Load SQLite JDBC driver.
         Class.forName("org.sqlite.JDBC");
 
         try (Connection connection = getConnection();
              Statement statement = connection.createStatement()) {
+
+            // CUSTOMERS
+            statement.execute("""
+                CREATE TABLE IF NOT EXISTS customers (
+                    name TEXT PRIMARY KEY,
+                    active INTEGER NOT NULL DEFAULT 1,
+                    version TEXT DEFAULT '',
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+                )
+            """);
 
             // USERS
             statement.execute("""
@@ -63,22 +68,11 @@ public final class Database {
                     tz TEXT NOT NULL DEFAULT 'America/Chicago',
                     remind INTEGER NOT NULL DEFAULT 30,
                     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                    FOREIGN KEY(customer)
-                        REFERENCES customers(name)
+                    FOREIGN KEY(customer) REFERENCES customers(name)
                 )
             """);
 
-            // CUSTOMERS
-            statement.execute("""
-                CREATE TABLE IF NOT EXISTS customers (
-                    name TEXT PRIMARY KEY,
-                    active INTEGER NOT NULL DEFAULT 1,
-                    version TEXT DEFAULT '',
-                    created_at TEXT DEFAULT CURRENT_TIMESTAMP
-                )
-            """);
-
-            // CALENDAR EVENTS
+            // EVENTS
             statement.execute("""
                 CREATE TABLE IF NOT EXISTS events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -110,7 +104,7 @@ public final class Database {
                 )
             """);
 
-            // APPLICATION UPDATE HISTORY
+            // APPLICATION UPDATES
             statement.execute("""
                 CREATE TABLE IF NOT EXISTS updates (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -121,7 +115,7 @@ public final class Database {
                 )
             """);
 
-            // BACKUP HISTORY
+            // BACKUPS
             statement.execute("""
                 CREATE TABLE IF NOT EXISTS backups (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -133,7 +127,7 @@ public final class Database {
                 )
             """);
 
-            // ADMINISTRATIVE AUDIT LOG
+            // AUDIT LOG
             statement.execute("""
                 CREATE TABLE IF NOT EXISTS audit_log (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -145,7 +139,7 @@ public final class Database {
                 )
             """);
 
-            // LOGIN / SESSION HISTORY
+            // SESSION HISTORY
             statement.execute("""
                 CREATE TABLE IF NOT EXISTS sessions_log (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -155,7 +149,7 @@ public final class Database {
                 )
             """);
 
-            // PERFORMANCE INDEXES
+            // INDEXES
             statement.execute("""
                 CREATE INDEX IF NOT EXISTS idx_events_owner
                 ON events(owner)
@@ -190,18 +184,17 @@ public final class Database {
         System.out.println("Database initialized successfully.");
     }
 
-    // --------------------------------------------------
-    // DATABASE HEALTH CHECK
-    // --------------------------------------------------
-
+    // Check whether the database connection works.
     public static boolean isConnected() {
 
         try (Connection connection = getConnection()) {
             return connection.isValid(3);
+
         } catch (SQLException e) {
             System.err.println(
                     "Database connection failed: " + e.getMessage()
             );
+
             return false;
         }
     }
