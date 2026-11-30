@@ -3,11 +3,25 @@
 *.class
 out/
 build/
+target/
 
-# Application data
+# Maven
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+
+# Application database and data
+data/*.db
+data/*.db-shm
+data/*.db-wal
 data/*.dat
 data/*.ser
-backups/*
+
+# Backups
+backups/
+data/backups/
 
 # Logs
 *.log
@@ -23,3 +37,7 @@ backups/*
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Temporary files
+*.tmp
+*.bak
