@@ -1,0 +1,103 @@
+
+package edu.redhawk;
+
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.time.LocalDate;
+
+class RedhawkSchedulerTest {
+
+    @Test
+    void passwordHashShouldVerifyCorrectPassword() throws Exception {
+        String hash = RedhawkScheduler.hashPassword("TestPassword123");
+
+        assertNotNull(hash);
+        assertTrue(RedhawkScheduler.verifyPassword(
+            "TestPassword123", hash));
+    }
+
+    @Test
+    void passwordHashShouldRejectWrongPassword() throws Exception {
+        String hash = RedhawkScheduler.hashPassword("TestPassword123");
+
+        assertFalse(RedhawkScheduler.verifyPassword(
+            "WrongPassword123", hash));
+    }
+
+    @Test
+    void passwordHashShouldRejectNull() throws Exception {
+        assertFalse(RedhawkScheduler.verifyPassword(
+            "TestPassword123", null));
+    }
+
+    @Test
+    void jsonShouldConvertString() {
+        assertEquals("\"Hello\"", RedhawkScheduler.json("Hello"));
+    }
+
+    @Test
+    void jsonShouldConvertNumber() {
+        assertEquals("123", RedhawkScheduler.json(123));
+    }
+
+    @Test
+    void jsonShouldConvertBoolean() {
+        assertEquals("true", RedhawkScheduler.json(true));
+    }
+
+    @Test
+    void jsonShouldConvertNull() {
+        assertEquals("null", RedhawkScheduler.json(null));
+    }
+
+    @Test
+    void jsonShouldEscapeQuotes() {
+        assertEquals("\"Hello \\\"World\\\"\"",
+            RedhawkScheduler.json("Hello \"World\""));
+    }
+
+    @Test
+    void userJsonShouldReturnCorrectInformation() {
+        RedhawkScheduler.User user =
+            new RedhawkScheduler.User(
+                "student1",
+                "STUDENT",
+                "America/Chicago",
+                30
+            );
+
+        var result = RedhawkScheduler.userJson(user);
+
+        assertEquals("student1", result.get("username"));
+        assertEquals("STUDENT", result.get("role"));
+        assertEquals("America/Chicago", result.get("tz"));
+        assertEquals(30, result.get("remind"));
+    }
+
+    @Test
+    void expandShouldReturnSingleOccurrence() {
+        var event = new RedhawkScheduler.Ev(
+            1,
+            "student1",
+            "PERSONAL",
+            "Study",
+            java.time.LocalDateTime.of(
+                2026, 12, 1, 10, 0
+            ).atZone(java.time.ZoneId.of("America/Chicago"))
+             .toEpochSecond(),
+            60,
+            "America/Chicago",
+            "NONE",
+            null,
+            1,
+            ""
+        );
+
+        var occurrences = RedhawkScheduler.expand(
+            event, 0, Long.MAX_VALUE
+        );
+
+        assertEquals(1, occurrences.size());
+    }
+}
