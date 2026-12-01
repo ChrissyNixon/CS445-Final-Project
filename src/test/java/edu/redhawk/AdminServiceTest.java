@@ -8,7 +8,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -49,26 +48,20 @@ class AdminServiceTest {
 
     @Test
     void TC01_nullAdministratorIsRejected() {
-        assertThrows(
-            SecurityException.class,
-            () -> AdminService.listUsers(null)
-        );
+        assertThrows(SecurityException.class,
+                () -> AdminService.listUsers(null));
     }
 
     @Test
     void TC02_blankAdministratorIsRejected() {
-        assertThrows(
-            SecurityException.class,
-            () -> AdminService.listUsers("")
-        );
+        assertThrows(SecurityException.class,
+                () -> AdminService.listUsers(""));
     }
 
     @Test
     void TC03_studentCannotAccessAdminFunctions() {
-        assertThrows(
-            SecurityException.class,
-            () -> AdminService.listUsers("teststudent")
-        );
+        assertThrows(SecurityException.class,
+                () -> AdminService.listUsers("teststudent"));
     }
 
     @Test
@@ -76,66 +69,51 @@ class AdminServiceTest {
         var users = AdminService.listUsers("testadmin");
 
         assertNotNull(users);
-        assertTrue(
-            users.stream().anyMatch(
-                user -> "teststudent".equals(user.get("username"))
-            )
-        );
+        assertTrue(users.stream().anyMatch(
+                user -> "teststudent".equals(user.get("username"))));
     }
 
     @Test
     void TC05_adminCanCreateStudent() throws Exception {
         String username = "student" +
-            UUID.randomUUID().toString().replace("-", "")
-                .substring(0, 12);
+                System.currentTimeMillis();
 
         assertDoesNotThrow(() ->
-            AdminService.createStudent(
-                "testadmin",
-                username,
-                "TestPass123",
-                "TEST_CUSTOMER"
-            )
-        );
+                AdminService.createStudent(
+                        "testadmin",
+                        username,
+                        "TestPass123",
+                        "TEST_CUSTOMER"));
     }
 
     @Test
     void TC06_shortPasswordIsRejected() {
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> AdminService.createStudent(
-                "testadmin",
-                "anotherstudent",
-                "short",
-                "TEST_CUSTOMER"
-            )
-        );
+        assertThrows(IllegalArgumentException.class,
+                () -> AdminService.createStudent(
+                        "testadmin",
+                        "anotherstudent",
+                        "short",
+                        "TEST_CUSTOMER"));
     }
 
     @Test
     void TC07_invalidUsernameIsRejected() {
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> AdminService.createStudent(
-                "testadmin",
-                "ab",
-                "TestPass123",
-                "TEST_CUSTOMER"
-            )
-        );
+        assertThrows(IllegalArgumentException.class,
+                () -> AdminService.createStudent(
+                        "testadmin",
+                        "ab",
+                        "TestPass123",
+                        "TEST_CUSTOMER"));
     }
 
     @Test
     void TC08_blankCustomerIsRejected() {
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> AdminService.createStudent(
-                "testadmin",
-                "validstudent",
-                "TestPass123",
-                ""
-            )
-        );
+        assertThrows(IllegalArgumentException.class,
+                () -> AdminService.createStudent(
+                        "testadmin",
+                        "validstudent",
+                        "TestPass123",
+                        ""));
     }
 
     @Test
@@ -148,23 +126,40 @@ class AdminServiceTest {
 
     @Test
     void TC10_nullStudentUsernameIsRejected() {
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> AdminService.restoreStudentEvents(
-                "testadmin",
-                null
-            )
-        );
+        assertThrows(IllegalArgumentException.class,
+                () -> AdminService.restoreStudentEvents(
+                        "testadmin", null));
     }
 
     @Test
     void TC11_blankStudentUsernameIsRejected() {
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> AdminService.restoreStudentEvents(
-                "testadmin",
-                ""
-            )
-        );
+        assertThrows(IllegalArgumentException.class,
+                () -> AdminService.restoreStudentEvents(
+                        "testadmin", ""));
+    }
+
+    @Test
+    void TC12_nonexistentStudentIsRejected() {
+        assertThrows(IllegalArgumentException.class,
+                () -> AdminService.restoreStudentEvents(
+                        "testadmin", "missingstudent"));
+    }
+
+    @Test
+    void TC13_adminCannotRestoreEventsForAnotherAdmin() {
+        assertThrows(IllegalArgumentException.class,
+                () -> AdminService.restoreStudentEvents(
+                        "testadmin", "testadmin"));
+    }
+
+    @Test
+    void TC14_studentCanRestoreEventsAfterBackup()
+            throws Exception {
+        AdminService.createBackup("testadmin");
+
+        int restored = AdminService.restoreStudentEvents(
+                "testadmin", "teststudent");
+
+        assertTrue(restored >= 0);
     }
 }
