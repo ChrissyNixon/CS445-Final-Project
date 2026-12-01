@@ -6,9 +6,9 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.UUID;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -85,9 +85,9 @@ class AdminServiceTest {
 
     @Test
     void TC05_adminCanCreateStudent() throws Exception {
-        String username = "new" + UUID.randomUUID()
-                                      .toString()
-                                      .replace("-", "");
+        String username = "student" +
+            UUID.randomUUID().toString().replace("-", "")
+                .substring(0, 12);
 
         assertDoesNotThrow(() ->
             AdminService.createStudent(
