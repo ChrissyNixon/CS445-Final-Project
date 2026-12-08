@@ -498,10 +498,10 @@ $('#sCustomRemind').oninput = () => {
 $('#sCancel').onclick = () => $('#settingsDlg').close();
 $('#sSave').onclick = async () => {
   const raw = $('#sCustomRemind').value.trim();
-  if (!/^\d+$/.test(raw)) return showMsg($('#sErr'), 'Reminder time must be an integer between 0 minutes and 7 days.');
+  if (!/^\d+$/.test(raw)) return showMsg($('#sErr'), 'Reminder time must be an integer between 0 and 10,080 minutes (7 days).');
   const remind = Number(raw);
   if (!Number.isSafeInteger(remind) || remind < 0 || remind > 10080) {
-    return showMsg($('#sErr'), 'Reminder time must be between 0 minutes and 7 days.');
+    return showMsg($('#sErr'), 'Reminder time must be between 0 and 10,080 minutes (7 days).');
   }
   const r = await api('/api/settings', { tz:$('#sTz').value, remind:String(remind) });
   if (!r.ok) return showMsg($('#sErr'), r.error);

@@ -51,8 +51,7 @@ class ReminderAcceptanceTest {
                             Map.of("tz", "America/Chicago", "remind", "-1")));
 
             // Assert
-            assertTrue(error.getMessage().contains("0 minutes"));
-            assertTrue(error.getMessage().contains("7 days"));
+            assertEquals(ReminderService.RANGE_ERROR, error.getMessage());
             assertEquals(30, readReminder());
         } finally {
             deleteUser();
@@ -80,10 +79,13 @@ class ReminderAcceptanceTest {
                                 "remind", String.valueOf(reminder))));
                 assertEquals(reminder, readReminder());
             } else {
-                assertThrows(RedhawkScheduler.Http.class,
+                RedhawkScheduler.Http error = assertThrows(
+                        RedhawkScheduler.Http.class,
                         () -> RedhawkScheduler.settings(c, user,
                                 Map.of("tz", "America/Chicago",
                                         "remind", String.valueOf(reminder))));
+                assertEquals(ReminderService.RANGE_ERROR,
+                        error.getMessage());
                 assertEquals(30, readReminder());
             }
         } finally {
@@ -132,7 +134,7 @@ class ReminderAcceptanceTest {
                                     "remind", invalidReminder)));
 
             // Assert
-            assertTrue(error.getMessage().contains("0 minutes"));
+            assertEquals(ReminderService.INTEGER_ERROR, error.getMessage());
             assertEquals(30, readReminder());
         } finally {
             deleteUser();

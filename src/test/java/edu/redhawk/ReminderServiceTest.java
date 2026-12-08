@@ -15,8 +15,10 @@ class ReminderServiceTest {
 
     @Test
     void AC_R2_negativeReminderIsRejectedWithoutChangingValues() {
-        assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException error = assertThrows(
+                IllegalArgumentException.class,
                 () -> ReminderService.validate("-1"));
+        assertEquals(ReminderService.RANGE_ERROR, error.getMessage());
     }
 
     @Test
@@ -26,8 +28,10 @@ class ReminderServiceTest {
 
     @Test
     void AC_R3_reminderAboveLongestIsRejected() {
-        assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException error = assertThrows(
+                IllegalArgumentException.class,
                 () -> ReminderService.validate("10081"));
+        assertEquals(ReminderService.RANGE_ERROR, error.getMessage());
     }
 
     @ParameterizedTest
@@ -40,7 +44,9 @@ class ReminderServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {"2.5", "text", "", " "})
     void AC_R5_fractionalOrTextReminderIsRejected(String value) {
-        assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException error = assertThrows(
+                IllegalArgumentException.class,
                 () -> ReminderService.validate(value));
+        assertEquals(ReminderService.INTEGER_ERROR, error.getMessage());
     }
 }

@@ -4,20 +4,21 @@ public final class ReminderService {
 
     public static final int MAX_MINUTES = 10_080;
     public static final String RANGE_ERROR =
-            "Reminder time must be between 0 minutes and 7 days.";
+            "Reminder time must be between 0 and 10,080 minutes (7 days).";
+    public static final String INTEGER_ERROR =
+            "Reminder time must be an integer between 0 and 10,080 minutes (7 days).";
 
     private ReminderService() {
     }
 
     public static int validate(String value) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException(RANGE_ERROR);
+            throw new IllegalArgumentException(INTEGER_ERROR);
         }
 
         final String trimmed = value.trim();
-        if (!trimmed.matches("\\d+")) {
-            throw new IllegalArgumentException(
-                    "Reminder time must be an integer between 0 minutes and 7 days.");
+        if (!trimmed.matches("-?\\d+")) {
+            throw new IllegalArgumentException(INTEGER_ERROR);
         }
 
         try {
