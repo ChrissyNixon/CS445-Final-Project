@@ -34,12 +34,70 @@
 - Keep user-facing errors in clear JSON `{"error":"..."}` responses. Do not return a success response after a failed write.
 - Preserve the existing same-origin API pattern and JSON shapes when adding routes or fields.
 
-## Implemented behavior to preserve
+## Redhawk Student Scheduler workshop spec
+
+Students keep a calendar of personal and university events and get reminders before them.
+
+### Resolved workshop decisions
+
+- The longest reminder is Version 1: 10,080 minutes (7 days).
+- REQ-1 includes both signing in and creating personal events.
+- Keep both NFR-3 requirements: passwords are hashed and salted, and failed sign-ins trigger lockout.
+
+### Stack
+
+- Java with Maven. Package: `edu.redhawk`.
+- `RedhawkScheduler` serves pages and `/api/` requests in `handle(HttpExchange)`.
+- The database is SQLite (`data/redhawk.db`).
+- Tests use JUnit 5 with `mvn test`.
+
+### Rules
+
+- Keep request handling in `RedhawkScheduler`. Put rules in service classes so JUnit can test them.
+- Reuse `PasswordUtil.hash` and `PasswordUtil.verify` for password hashing and verification.
+- Validate on the server too: requests sent directly to `/api/` get the same checks as the form.
+- Ask before adding a dependency or framework.
+
+### Existing behavior
+
+- Students log in with username and password and can create personal events.
+- `POST /api/settings` takes `{tz, remind}`. Preset reminder options save correctly.
+- Wrong passwords show "Incorrect username or password".
+
+### NFRs
+
+- NFR-1: every request finishes within 4,000 ms; `handle()` logs a warning if not.
+- NFR-3: passwords are stored hashed and salted.
+- After 5 wrong passwords in a row, sign-in is blocked for 1 minute.
+
+### Slice 1: Custom reminder time (REQ-12)
+
+- Longest reminder: 10,080 minutes (7 days).
+- The Settings page keeps the presets and adds a working custom box in minutes.
+- AC-R1: Given a student types 30 in the custom box and saves, when they reopen Settings, then 30 minutes is shown.
+- AC-R2: Given -1, typed in the box or sent directly to `/api/settings`, then it is refused with a message giving the allowed range, and the setting is unchanged.
+- AC-R3: Given exactly the longest reminder, then it saves; given one minute more, then it is refused.
+- AC-R4: Given a preset is chosen, then it still saves with no error.
+- AC-R5: Given 2.5 or text in the custom box, then it is rejected with an error message, and the setting is unchanged.
+
+### Slice 2: Sign-in lockout
+
+- AC-L1: Given 5 wrong passwords in a row, when the student tries again with any password, then "Too many failed sign-ins. Wait a minute..." shows right away.
+- AC-L2: Given a locked account, when the correct password is entered within the minute, then sign-in is still refused.
+- AC-L3: Given the minute has passed, when the correct password is entered, then sign-in works and the failed count resets.
+- AC-L4: Given 4 wrong passwords and then the correct one, then sign-in works and the failed count resets.
+- AC-L5: Given wrong passwords for a username that doesn't exist, then failed attempts are tracked and the response does not reveal whether the username exists.
+
+### Conventions
+
+- Name each test with its AC-ID. Mark Arrange, Act, Assert.
+- If this spec doesn't answer a question, ask before changing behavior.
+
+## Additional implemented behavior to preserve
 
 - `POST /api/settings` accepts `{tz, remind}` and saves valid time zones and reminder lead times.
 - Reminder lead time is limited to `0` through `10,080` minutes (7 days). Invalid, fractional, and nonnumeric API values must be rejected with an allowed-range message, and must leave the stored settings unchanged.
 - Preset reminder values (`0`, `5`, `15`, `30`, `60`, `1440`) remain supported.
-- After 5 consecutive failed sign-ins, the username is locked for 60 seconds.
 - A lockout applies to further attempts for that username, including correct passwords.
 - Four failures followed by a correct password permit sign-in and reset the failure state.
 - Failed attempts must be tracked for missing usernames too, without revealing whether a username exists.
@@ -52,7 +110,7 @@
 
 - Use semantic HTML and existing accessible patterns: labels, dialogs, visible focus, and `role="alert"` for errors.
 - Preserve the dark calendar layout and existing controls unless the request intentionally changes the UI.
-- The Settings dialog currently exposes preset reminder values. If implementing custom reminder support, keep the presets and add a working custom minutes field.
+- The Settings dialog keeps its preset reminder values and custom minutes field.
 - Custom reminders must be integers from `0` through `10,080`. Reject negative values, fractions, text, and values above 10,080 in both JavaScript and `/api/settings`.
 - When reopening Settings after saving `30`, `30` must be shown rather than silently resetting or choosing a preset.
 - Keep API calls same-origin and use the existing `api()` error-handling path.
