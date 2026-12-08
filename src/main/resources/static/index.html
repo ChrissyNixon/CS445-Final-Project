@@ -261,6 +261,8 @@
   <label for="sRemind">Remind me before an event</label>
   <select id="sRemind"><option value="0">Never</option><option value="5">5 minutes</option><option value="15">15 minutes</option>
     <option value="30">30 minutes</option><option value="60">1 hour</option><option value="1440">1 day</option></select>
+  <label for="sCustomRemind">Custom reminder (minutes)</label>
+  <input id="sCustomRemind" type="number" min="0" max="10080" step="1" inputmode="numeric" placeholder="0 to 10080">
   <div id="sErr" class="err" role="alert" hidden></div>
   <div class="actions"><button type="button" id="sCancel">Cancel</button><button type="button" id="sSave" class="primary">Save settings</button></div>
 </dialog>
@@ -472,14 +474,38 @@ $('#settingsBtn').onclick = () => {
   const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : ['America/Chicago','America/New_York','America/Denver','America/Los_Angeles'];
   const sel = $('#sTz'); sel.replaceChildren();
   zones.forEach(z => { const o = el('option', '', z); o.value = z; sel.append(o); });
-  sel.value = me.tz; $('#sRemind').value = String(me.remind); showMsg($('#sErr'), '');
+  sel.value = me.tz;
+  if (Array.from($('#sRemind').options).some(o => o.value === String(me.remind))) {
+    $('#sRemind').value = String(me.remind);
+  } else {
+    $('#sRemind').selectedIndex = -1;
+  }
+  $('#sCustomRemind').value = String(me.remind);
+  showMsg($('#sErr'), '');
   $('#settingsDlg').showModal();
+};
+$('#sRemind').onchange = () => {
+  if ($('#sRemind').selectedIndex >= 0) $('#sCustomRemind').value = $('#sRemind').value;
+};
+$('#sCustomRemind').oninput = () => {
+  const value = $('#sCustomRemind').value;
+  if (Array.from($('#sRemind').options).some(o => o.value === value)) {
+    $('#sRemind').value = value;
+  } else {
+    $('#sRemind').selectedIndex = -1;
+  }
 };
 $('#sCancel').onclick = () => $('#settingsDlg').close();
 $('#sSave').onclick = async () => {
-  const r = await api('/api/settings', { tz:$('#sTz').value, remind:$('#sRemind').value });
+  const raw = $('#sCustomRemind').value.trim();
+  if (!/^\d+$/.test(raw)) return showMsg($('#sErr'), 'Reminder time must be an integer between 0 minutes and 7 days.');
+  const remind = Number(raw);
+  if (!Number.isSafeInteger(remind) || remind < 0 || remind > 10080) {
+    return showMsg($('#sErr'), 'Reminder time must be between 0 minutes and 7 days.');
+  }
+  const r = await api('/api/settings', { tz:$('#sTz').value, remind:String(remind) });
   if (!r.ok) return showMsg($('#sErr'), r.error);
-  me.tz = $('#sTz').value; me.remind = +$('#sRemind').value;
+  me.tz = $('#sTz').value; me.remind = remind;
   $('#settingsDlg').close(); if (me.role !== 'MAINTAINER') { loadCalendar(); pollReminders(); }
 };
 

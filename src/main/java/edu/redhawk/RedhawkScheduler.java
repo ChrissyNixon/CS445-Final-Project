@@ -35,6 +35,7 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
@@ -171,14 +172,21 @@ public class RedhawkScheduler {
     }
 
     static void serveHtml(HttpExchange x) throws IOException {
-        try {
-            byte[] b = Files.readAllBytes(Path.of("index.html"));
-            x.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
-            x.sendResponseHeaders(200, b.length);
-            try (OutputStream o = x.getResponseBody()) { o.write(b); }
-        } catch (NoSuchFileException e) {
-            send(x, 404, Map.of("error", "index.html must be in the folder you started the server from."));
+        byte[] b = null;
+        try (InputStream in = RedhawkScheduler.class.getResourceAsStream("/static/index.html")) {
+            if (in != null) b = in.readAllBytes();
         }
+        if (b == null) {
+            try {
+                b = Files.readAllBytes(Path.of("index.html"));
+            } catch (NoSuchFileException e) {
+                send(x, 404, Map.of("error", "index.html must be in the folder you started the server from."));
+                return;
+            }
+        }
+        x.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+        x.sendResponseHeaders(200, b.length);
+        try (OutputStream o = x.getResponseBody()) { o.write(b); }
     }
 
     // =====================================================================
@@ -582,8 +590,12 @@ public class RedhawkScheduler {
     static Object settings(Connection c, User u, Map<String, String> p) throws SQLException {
         String tz = p.getOrDefault("tz", "");
         if (!ZoneId.getAvailableZoneIds().contains(tz)) throw new Http(400, "Choose a valid time zone.");
-        int remind = Integer.parseInt(p.getOrDefault("remind", ""));
-        if (remind < 0 || remind > 10080) throw new Http(400, "Reminder time must be between 0 minutes and 7 days.");
+        int remind;
+        try {
+            remind = ReminderService.validate(p.get("remind"));
+        } catch (IllegalArgumentException e) {
+            throw new Http(400, e.getMessage());
+        }
         c.setAutoCommit(false);
         try {
             if (!tz.equals(u.tz())) shiftOwnEvents(c, u.name(), ZoneId.of(u.tz()), ZoneId.of(tz));
