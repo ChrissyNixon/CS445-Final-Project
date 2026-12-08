@@ -31,8 +31,6 @@ package edu.redhawk;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.PBEKeySpec;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.InputStream;
@@ -44,7 +42,6 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.sql.*;
 import java.time.*;
@@ -59,12 +56,11 @@ public class RedhawkScheduler {
     // =====================================================================
     static final int PORT = 8080;
     static final String DEMO_PASSWORD = env("DEMO_PASSWORD", "Redhawk#2026"); // demo accounts only
-    static final int HASH_ITERATIONS = 120_000;                               // NFR-3 (same value AdminService uses)
     static final ConcurrentHashMap<String, String> SESSIONS = new ConcurrentHashMap<>(); // token -> username
     static final SecureRandom RNG = new SecureRandom();
     static final String APP_VERSION = "1.1.0";                       // REQ-10: bump for each release, then use "Push update" in the maintainer console
     static final String CUSTOMER = loadCustomer();                   // REQ-8: which customer this copy was distributed to (customer.properties)
-    static final ConcurrentHashMap<String, long[]> FAILS = new ConcurrentHashMap<>(); // NFR-3: failed sign-ins per username {count, lockedUntilMs}
+    static final SignInLockoutService SIGN_IN_LOCKOUT = new SignInLockoutService();
     static final Path BACKUP_DIR = Path.of("data", "backups");
 
     /** Roles from SRS section 2.3. A user is identified by username (the primary key in Database.java's users table). */
@@ -234,39 +230,14 @@ public class RedhawkScheduler {
     // SECTION 4: ACCOUNTS, PASSWORDS, SESSIONS
     // NFR-3: salted PBKDF2 password hashing; session cookie is HttpOnly + SameSite=Strict.
     // REQ-9: every request re-checks that the user's customer is still active, so revoking access takes effect immediately.
-    // The stored format is "salt:hash" (Base64, 120,000 rounds) - the same format AdminService writes, so accounts made
-    // by either can sign in here. The "iterations:salt:hash" format used by PasswordUtil is also accepted when verifying.
     // =====================================================================
-    static byte[] derive(String pw, byte[] salt, int iterations) throws Exception {
-        PBEKeySpec spec = new PBEKeySpec(pw.toCharArray(), salt, iterations, 256);
-        try { return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded(); }
-        finally { spec.clearPassword(); }
-    }
-
-    static String hashPassword(String pw) throws Exception {
-        byte[] salt = new byte[16];
-        RNG.nextBytes(salt);                                         // NFR-3: a fresh random salt per user
-        return Base64.getEncoder().encodeToString(salt) + ":" + Base64.getEncoder().encodeToString(derive(pw, salt, HASH_ITERATIONS));
-    }
-
-    static boolean verifyPassword(String pw, String stored) throws Exception {
-        if (stored == null) return false;
-        String[] part = stored.split(":");
-        int iterations = HASH_ITERATIONS, at = 0;
-        if (part.length == 3) { iterations = Integer.parseInt(part[0]); at = 1; if (iterations < 100_000 || iterations > 1_000_000) return false; }
-        else if (part.length != 2) return false;
-        byte[] expected = Base64.getDecoder().decode(part[at + 1]);
-        // constant-time comparison of the stored hash and the hash of what was typed
-        return MessageDigest.isEqual(expected, derive(pw, Base64.getDecoder().decode(part[at]), iterations));
-    }
-
     static void createUser(Connection c, String customer, String name, String role, String pw, String tz) throws Exception {
         try (PreparedStatement ps = c.prepareStatement("SELECT 1 FROM users WHERE username = ? COLLATE NOCASE")) {   // "Bob" and "bob" are the same name
             ps.setString(1, name);
             try (ResultSet rs = ps.executeQuery()) { if (rs.next()) throw new Http(400, "That username is already taken."); }
         }
         try (PreparedStatement ps = c.prepareStatement("INSERT INTO users (username,password_hash,role,customer,tz) VALUES (?,?,?,?,?)")) {
-            ps.setString(1, name); ps.setString(2, hashPassword(pw)); ps.setString(3, role); ps.setString(4, customer); ps.setString(5, tz);
+            ps.setString(1, name); ps.setString(2, PasswordUtil.hash(pw)); ps.setString(3, role); ps.setString(4, customer); ps.setString(5, tz);
             ps.executeUpdate();
         } catch (SQLException e) {
             if (e.getMessage() != null && e.getMessage().contains("UNIQUE")) throw new Http(400, "That username is already taken.");
@@ -285,14 +256,27 @@ public class RedhawkScheduler {
     }
 
     static Object login(HttpExchange x, Connection c, Map<String, String> p) throws Exception {
-        String name = p.getOrDefault("username", "").trim(), pw = p.getOrDefault("password", ""), key = name.toLowerCase();
-        long[] lock = FAILS.get(key);                               // NFR-3: after 5 wrong passwords a username is locked for 60 seconds
-        if (lock != null && lock[1] > System.currentTimeMillis()) throw new Http(429, "Too many failed sign-ins. Wait a minute and try again.");
+        return login(x, c, p, SIGN_IN_LOCKOUT);
+    }
+
+    static Object login(
+            HttpExchange x,
+            Connection c,
+            Map<String, String> p,
+            SignInLockoutService lockouts) throws Exception {
+        String name = p.getOrDefault("username", "").trim();
+        String pw = p.getOrDefault("password", "");
+        if (lockouts.isLocked(name)) {
+            throw new Http(429, "Too many failed sign-ins. Wait a minute...");
+        }
         try (PreparedStatement ps = c.prepareStatement("SELECT u.username, u.password_hash FROM users u"
                 + " JOIN customers k ON k.name = u.customer WHERE u.username = ? COLLATE NOCASE AND k.active = 1 AND u.active = 1")) {
             ps.setString(1, name);
             try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next() && verifyPassword(pw, rs.getString(2))) {
+                if (rs.next() && PasswordUtil.verify(pw, rs.getString(2))) {
+                    if (lockouts.isLocked(name)) {
+                        throw new Http(429, "Too many failed sign-ins. Wait a minute...");
+                    }
                     String who = rs.getString(1);
                     User u = loadUser(c, who);
                     if (u != null) {
@@ -300,7 +284,7 @@ public class RedhawkScheduler {
                         RNG.nextBytes(t);
                         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(t);
                         SESSIONS.put(token, who);
-                        FAILS.remove(key);
+                        lockouts.recordSuccess(name);
                         x.getResponseHeaders().add("Set-Cookie", "sid=" + token + "; Path=/; HttpOnly; SameSite=Strict");
                         log(c, who, "LOGIN");
                         return userJson(u);
@@ -308,8 +292,7 @@ public class RedhawkScheduler {
                 }
             }
         }
-        long[] fails = FAILS.computeIfAbsent(key, k -> new long[2]);
-        if (++fails[0] >= 5) { fails[0] = 0; fails[1] = System.currentTimeMillis() + 60_000; }
+        lockouts.recordFailure(name);
         log(c, name, "LOGIN_FAILED");
         throw new Http(401, "Incorrect username or password, or access for this account has been revoked.");
     }
@@ -832,7 +815,7 @@ public class RedhawkScheduler {
         return Map.of("ok", true, "updated", names.size(), "version", APP_VERSION);
     }
 
-    static final List<String> PROGRAM_FILES = List.of("RedhawkScheduler.java", "Database.java", "AdminService.java", "MaintainerService.java", "PasswordUtil.java", "index.html");
+    static final List<String> PROGRAM_FILES = List.of("RedhawkScheduler.java", "Database.java", "AdminService.java", "MaintainerService.java", "PasswordUtil.java", "SignInLockoutService.java", "index.html");
     static final List<String> REQUIRED_FILES = List.of("RedhawkScheduler.java", "Database.java", "index.html");
 
     static void writeDistribution(Connection c, String actor, String customer) throws Exception {
