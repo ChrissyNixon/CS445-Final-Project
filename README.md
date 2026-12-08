@@ -1,111 +1,65 @@
-# CS445-Final-Project
-CS445-Final-Project
-Redhawk Student Scheduler
+# Redhawk Student Scheduler
 
-Course: CS445
-Project: Redhawk Student Scheduler
-Primary Branch: main
+The Redhawk Student Scheduler is a Java web application for managing personal,
+class, university, and club events. It includes a calendar UI, role-based access,
+recurring-event conflict checks, reminders, time-zone settings, backups, and
+account/customer management.
 
-Project Description
+## Roles
 
-The Redhawk Student Scheduler is a Java-based web application designed to help students, professors, club organizers, and administrators manage academic and personal schedules.
+| Role | Main capabilities |
+| --- | --- |
+| Student | Manage personal events and calendar settings |
+| Professor | Schedule classes and assign students |
+| Club Organizer | Schedule club events |
+| Administrator | Manage university events and backups |
+| Maintainer | Manage accounts, permissions, customers, and releases |
 
-The application provides a calendar interface that allows users to create, view, edit, and delete events while detecting scheduling conflicts.
+## Requirements
 
-Features
-User registration and authentication
-Role-based account permissions
-Monthly calendar interface
-Personal event scheduling
-Class scheduling
-University event scheduling
-Club event scheduling
-Recurring events (daily and weekly)
-Scheduling conflict detection
-Event reminders
-Time-zone settings
-Calendar backup and restoration
-Customer and account management
-Application distribution and updates
-User Roles
-Role	Permissions
-Student	Manage personal events
-Professor	Schedule classes and assign students
-Club Organizer	Schedule club events
-Administrator	Manage university events and backups
-Maintainer	Manage accounts, permissions, customers, and releases
-Technologies
-Java 17+
-HTML5
-CSS3
-JavaScript
-Java HTTP Server
-JSON
-HTTP REST API
-Project Structure
-text
-CS445-Final-Project/
-├── README.md
-├── .gitignore
-├── index.html
-├── src/
-│   └── RedhawkScheduler.java
-├── data/
-├── backups/
-└── docs/
-    └── PROJECT-OVERVIEW.md
+- Java 21 or newer
+- Maven
 
-Installation and Setup
+## Run locally
 
-Requirements: Java 17 or newer.
+From the project root:
 
-Clone the repository:
-bash
-git clone https://github.com/YOUR-USERNAME/CS445-Final-Project.git
+```powershell
+mvn test
+mvn exec:java
+```
 
-Enter the project directory:
-bash
-cd CS445-Final-Project
+Open [http://localhost:8080](http://localhost:8080) in a browser. The server
+listens on the local computer only. On first startup, it initializes the SQLite
+database at `data/redhawk.db` and prints the demo account names and passwords
+to the server console.
 
-Compile the Java backend:
-bash
-javac --add-modules jdk.httpserver -d out src/RedhawkScheduler.java
+To build the project:
 
-Run the application:
-bash
-java --add-modules jdk.httpserver -cp out RedhawkScheduler
+```powershell
+mvn package
+```
 
-Open your browser:
-text
-http://localhost:8080
+The frontend served by the application is
+`src/main/resources/static/index.html`.
 
-Demo Accounts
+## Tests and performance
 
-The application creates demonstration accounts on its first run. Check the server console for the generated passwords.
+Run the JUnit 5 test suite with `mvn test`. The recorded eight-client concurrent
+load test, including sign-in and calendar requests, is documented in
+[docs/testing/load-test-results.md](docs/testing/load-test-results.md).
 
-student1
-student2
-professor1
-organizer1
-admin1
-maintainer1
-Development
+## Project layout
 
-The main branch contains the primary project version.
+```text
+src/
+  main/
+    java/edu/redhawk/       Java server, services, and database code
+    resources/static/       Browser frontend
+  test/java/edu/redhawk/    JUnit tests
+docs/
+  testing/                  Test and load-test documentation
+data/                       Local SQLite database (generated)
+```
 
-To create a development branch:
-
-bash
-git checkout -b development
-
-
-To commit changes:
-
-bash
-git add .
-git commit -m "Update Redhawk Student Scheduler"
-git push origin development
-
-License
-
-This project was developed for academic purposes as part of CS445.
+Do not commit local database files or generated Maven output under `target/`.

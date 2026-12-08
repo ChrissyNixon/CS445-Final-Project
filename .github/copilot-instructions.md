@@ -10,7 +10,7 @@
 ## Project and runtime
 
 - Java 21-compatible Maven project. Package: `edu.redhawk`.
-- Frontend: plain HTML/CSS/JavaScript in [src/main/resources/static/index.html](../src/main/resources/static/index.html). There is also a copy under [src/main/java/edu/redhawk/index.html](../src/main/java/edu/redhawk/index.html); the Maven-built frontend is the primary source under `src/main/resources`.
+- Frontend: plain HTML/CSS/JavaScript in [src/main/resources/static/index.html](../src/main/resources/static/index.html). This is the single source of truth for the browser UI and is packaged by Maven.
 - Backend: Java 21, JDK `HttpServer`, Jackson, and SQLite JDBC. No web framework.
 - Database: [src/main/java/edu/redhawk/Database.java](../src/main/java/edu/redhawk/Database.java) owns the schema and connections for `data/redhawk.db`.
 - Run from the Maven project root:

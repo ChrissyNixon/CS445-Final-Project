@@ -7,11 +7,8 @@
  * This file shares its database with Database.java (schema + connections), and stores data in the same
  * layout that AdminService.java / MaintainerService.java expect, so all of them can use one data/redhawk.db.
  *
- * HOW TO RUN (Java 17+, sqlite-jdbc jar downloaded from https://github.com/xerial/sqlite-jdbc/releases):
- *   1. Put index.html, Database.java, RedhawkScheduler.java and the sqlite-jdbc jar in one folder.
- *   2. Compile:  javac -d out Database.java RedhawkScheduler.java
- *   3. Run:      java -cp "out:sqlite-jdbc-3.45.1.0.jar" edu.redhawk.RedhawkScheduler       (Windows: use ; instead of :)
- *   4. Open http://localhost:8080
+ * HOW TO RUN: From the Maven project root, run `mvn exec:java`, then open http://localhost:8080.
+ * The frontend is packaged from src/main/resources/static/index.html.
  * data/redhawk.db and all tables are created automatically on first start.
  *
  * SECTION MAP (each section says which REQ / NFR it serves):
