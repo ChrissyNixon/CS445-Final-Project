@@ -9,7 +9,13 @@ import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -168,6 +174,51 @@ class SignInLockoutAcceptanceTest {
         }
     }
 
+    @Test
+    void concurrentSuccessfulSignInsAreLoggedWithoutDatabaseErrors()
+            throws Exception {
+        // Arrange
+        int attempts = 8;
+        CountDownLatch ready = new CountDownLatch(attempts);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(attempts);
+        SignInLockoutService lockouts =
+                new SignInLockoutService(new MutableClock());
+        var futures = new ArrayList<Future<Object>>();
+
+        try {
+            for (int attempt = 0; attempt < attempts; attempt++) {
+                HttpExchange request = exchange();
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException(
+                                "Concurrent sign-in test did not start.");
+                    }
+                    try (var c = Database.getConnection()) {
+                        return RedhawkScheduler.login(
+                                request, c,
+                                credentials(USERNAME, PASSWORD), lockouts);
+                    }
+                }));
+            }
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+
+            // Act
+            start.countDown();
+
+            // Assert
+            for (Future<Object> future : futures) {
+                assertTrue(future.get(10, TimeUnit.SECONDS)
+                        instanceof Map<?, ?>);
+            }
+            assertEquals(attempts, loginHistoryCount());
+        } finally {
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
     private static void lockAccount(
             java.sql.Connection c, SignInLockoutService lockouts)
             throws Exception {
@@ -194,6 +245,20 @@ class SignInLockoutAcceptanceTest {
     private static Map<String, String> credentials(
             String username, String password) {
         return Map.of("username", username, "password", password);
+    }
+
+    private static int loginHistoryCount() throws Exception {
+        try (var c = Database.getConnection();
+             var statement = c.prepareStatement("""
+                     SELECT COUNT(*) FROM sessions_log
+                     WHERE username = ? AND action = 'LOGIN'
+                     """)) {
+            statement.setString(1, USERNAME);
+            try (var rs = statement.executeQuery()) {
+                assertTrue(rs.next());
+                return rs.getInt(1);
+            }
+        }
     }
 
     private static HttpExchange exchange() {

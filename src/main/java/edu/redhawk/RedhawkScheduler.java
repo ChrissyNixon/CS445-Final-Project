@@ -269,27 +269,32 @@ public class RedhawkScheduler {
         if (lockouts.isLocked(name)) {
             throw new Http(429, "Too many failed sign-ins. Wait a minute...");
         }
+        String storedUsername = null;
+        String storedHash = null;
         try (PreparedStatement ps = c.prepareStatement("SELECT u.username, u.password_hash FROM users u"
                 + " JOIN customers k ON k.name = u.customer WHERE u.username = ? COLLATE NOCASE AND k.active = 1 AND u.active = 1")) {
             ps.setString(1, name);
             try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next() && PasswordUtil.verify(pw, rs.getString(2))) {
-                    if (lockouts.isLocked(name)) {
-                        throw new Http(429, "Too many failed sign-ins. Wait a minute...");
-                    }
-                    String who = rs.getString(1);
-                    User u = loadUser(c, who);
-                    if (u != null) {
-                        byte[] t = new byte[32];
-                        RNG.nextBytes(t);
-                        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(t);
-                        SESSIONS.put(token, who);
-                        lockouts.recordSuccess(name);
-                        x.getResponseHeaders().add("Set-Cookie", "sid=" + token + "; Path=/; HttpOnly; SameSite=Strict");
-                        log(c, who, "LOGIN");
-                        return userJson(u);
-                    }
+                if (rs.next()) {
+                    storedUsername = rs.getString(1);
+                    storedHash = rs.getString(2);
                 }
+            }
+        }
+        if (storedHash != null && PasswordUtil.verify(pw, storedHash)) {
+            if (lockouts.isLocked(name)) {
+                throw new Http(429, "Too many failed sign-ins. Wait a minute...");
+            }
+            User u = loadUser(c, storedUsername);
+            if (u != null) {
+                byte[] t = new byte[32];
+                RNG.nextBytes(t);
+                String token = Base64.getUrlEncoder().withoutPadding().encodeToString(t);
+                SESSIONS.put(token, storedUsername);
+                lockouts.recordSuccess(name);
+                x.getResponseHeaders().add("Set-Cookie", "sid=" + token + "; Path=/; HttpOnly; SameSite=Strict");
+                log(c, storedUsername, "LOGIN");
+                return userJson(u);
             }
         }
         lockouts.recordFailure(name);
